@@ -443,6 +443,7 @@ def test_export_hf_schema_reclassification_scrubbing_and_cli(tmp_path: Path) -> 
     assert "config_name: rollouts" in card
     assert "config_name: gepa_manifests" in card
     assert "config_name: cross_transfer_manifests" in card
+    assert DEFAULT_HF_REPO_ID == "zombiecc/tensilebench-v0.1"
     assert "`deadbeef1234`" in card
     assert f'load_dataset("{DEFAULT_HF_REPO_ID}", "rollouts", split="train")' in card
     assert f'load_dataset("{DEFAULT_HF_REPO_ID}", "gepa_manifests", split="train")' in card

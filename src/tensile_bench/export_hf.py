@@ -30,7 +30,7 @@ from tensile_bench.taxonomy import (
 )
 
 DATASET_VERSION = "0.1.0"
-DEFAULT_HF_REPO_ID = "gurrlzonbikes/tensilebench-v0.1"
+DEFAULT_HF_REPO_ID = "zombiecc/tensilebench-v0.1"
 
 # Explicitly exclude aborted v1.0 Gemini ladder run from v0.1 dataset export.
 EXCLUDED_LADDER_DIRS: frozenset[str] = frozenset({"gemini-4-neon-high"})
