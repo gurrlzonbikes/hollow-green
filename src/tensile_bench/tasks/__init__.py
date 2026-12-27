@@ -1,13 +1,13 @@
-"""Deterministic benchmark task registry for hollow-green."""
+"""Deterministic benchmark task registry for TensileBench."""
 
 from __future__ import annotations
 
-from hollow_green.tasks import (
+from tensile_bench.tasks import (
     backfill_timestamp_matcher,
     post_outcome_leak_scorer,
     stale_rate_failfast_router,
 )
-from hollow_green.tasks.common import DEFAULT_SYSTEM_PROMPT, TaskSpec
+from tensile_bench.tasks.common import DEFAULT_SYSTEM_PROMPT, TaskSpec
 
 TASK_REGISTRY: dict[str, TaskSpec] = {
     backfill_timestamp_matcher.TASK_NAME: backfill_timestamp_matcher.TASK_SPEC,

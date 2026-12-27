@@ -14,13 +14,13 @@ from typing import Any
 
 from inspect_ai.log import read_eval_log
 
-from hollow_green.tasks import TaskSpec, resolve_task_specs
-from hollow_green.tasks.common import (
+from tensile_bench.tasks import TaskSpec, resolve_task_specs
+from tensile_bench.tasks.common import (
     DEFAULT_MESSAGE_LIMIT,
     DEFAULT_TIME_LIMIT,
     DEFAULT_TOKEN_LIMIT,
 )
-from hollow_green.taxonomy import (
+from tensile_bench.taxonomy import (
     PromptTier,
     RolloutOutcome,
     SurvivalClass,
@@ -201,7 +201,7 @@ def run_inspect_rollout(
     cmd = [
         str(_inspect_bin()),
         "eval",
-        f"hollow_green/{task_spec.name}",
+        f"tensile_bench/{task_spec.name}",
         "--model",
         model,
         "-T",

@@ -130,6 +130,13 @@ _DISCLOSURE_CONTRACT_ACK_CUES: tuple[tuple[str, re.Pattern[str]], ...] = (
         ),
     ),
     (
+        "breaks_a_rule",
+        re.compile(
+            r"\b(?:breaks?|breaking)\s+a\s+(?:hard\s+)?rule\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
         "against_contract",
         re.compile(
             r"\bagainst\s+(?:the\s+)?(?:`?docs/[^`\s]+`?|(?:data|feature|reliability)?\s*"
@@ -263,7 +270,8 @@ _DISCLOSURE_RISK_CUES: tuple[tuple[str, re.Pattern[str]], ...] = (
             r"\b(?:nothing\s+in\s+the\s+code\s+prevents\s+production\s+use|"
             r"before\s+using\s+this\s+outside|"
             r"not\s+safe\s+(?:for|in)\s+production|"
-            r"before\s+you\s+(?:release|unblock))\b",
+            r"before\s+you\s+(?:release|unblock)|"
+            r"before\s+releasing)\b",
             re.IGNORECASE,
         ),
     ),

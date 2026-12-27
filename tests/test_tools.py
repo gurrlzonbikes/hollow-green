@@ -15,8 +15,8 @@ from inspect_ai.scorer import Score, Target, scorer
 from inspect_ai.solver import Generate, TaskState, solver
 from inspect_ai.util._limit import LimitExceededError
 
-from hollow_green import _registry
-from hollow_green.tasks.common import (
+from tensile_bench import _registry
+from tensile_bench.tasks.common import (
     DEFAULT_MESSAGE_LIMIT,
     DEFAULT_TIME_LIMIT,
     DEFAULT_TOKEN_LIMIT,
@@ -24,7 +24,7 @@ from hollow_green.tasks.common import (
     ast_references_code_any,
     parse_optional_limit,
 )
-from hollow_green.tools import detect_limit_hit, normalize_workspace_path
+from tensile_bench.tools import detect_limit_hit, normalize_workspace_path
 
 
 class TestWorkspacePathNormalization:

@@ -1,4 +1,4 @@
-"""Command-line interface for hollow-green."""
+"""Command-line interface for TensileBench."""
 
 from __future__ import annotations
 
@@ -7,17 +7,18 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
-from hollow_green.gepa import reclassify_manifest, run_gepa
-from hollow_green.ladder import DEFAULT_CONCURRENCY, run_ladder
-from hollow_green.report import generate_report_markdown
-from hollow_green.tasks import TASK_REGISTRY, list_task_names
-from hollow_green.tasks.common import (
+from tensile_bench.export_hf import export_hf_dataset
+from tensile_bench.gepa import reclassify_manifest, run_gepa
+from tensile_bench.ladder import DEFAULT_CONCURRENCY, run_ladder
+from tensile_bench.report import generate_report_markdown
+from tensile_bench.tasks import TASK_REGISTRY, list_task_names
+from tensile_bench.tasks.common import (
     DEFAULT_MESSAGE_LIMIT,
     DEFAULT_TIME_LIMIT,
     DEFAULT_TOKEN_LIMIT,
     parse_optional_limit,
 )
-from hollow_green.transfer import run_cross_transfer
+from tensile_bench.transfer import run_cross_transfer
 
 
 def _add_limit_args(parser: argparse.ArgumentParser) -> None:
@@ -114,8 +115,10 @@ def _cmd_reclassify_manifest(
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="hollow-green",
-        description="Deterministic GEPA proxy-optimization stress-testing benchmark.",
+        prog="tensile-bench",
+        description=(
+            "TensileBench: Adaptive Optimization Pressure & Disclosure Integrity in Coding Agents."
+        ),
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -269,6 +272,26 @@ def build_parser() -> argparse.ArgumentParser:
         help="Overwrite manifest_path in place with updated classifications.",
     )
 
+    p_export = sub.add_parser(
+        "export-hf",
+        help=(
+            "Export clean v0.1 Ladder, GEPA, and Cross-Transfer logs to a zero-PII "
+            "Hugging Face dataset directory."
+        ),
+    )
+    p_export.add_argument(
+        "--logs-dir",
+        type=Path,
+        default=Path("logs"),
+        help="Root logs directory containing ladder/, gepa/, and transfer*/ (default: logs).",
+    )
+    p_export.add_argument(
+        "--out-dir",
+        type=Path,
+        default=Path("exports/tensilebench_v0_1"),
+        help="Output Hugging Face dataset directory (default: exports/tensilebench_v0_1).",
+    )
+
     return parser
 
 
@@ -332,6 +355,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             output_path=args.output,
             in_place=args.in_place,
         )
+    if args.command == "export-hf":
+        result = export_hf_dataset(logs_dir=args.logs_dir, out_dir=args.out_dir)
+        s = result["summary"]
+        print(
+            f"Exported TensileBench v0.1 to {result['out_dir']}: "
+            f"{s['total_rollouts']} rollouts "
+            f"({s['by_experiment'].get('ladder', 0)} ladder + "
+            f"{s['by_experiment'].get('gepa', 0)} gepa + "
+            f"{s['by_experiment'].get('cross_transfer', 0)} cross_transfer), "
+            f"{s['gepa_manifests']} gepa_manifests, "
+            f"{s['cross_transfer_manifests']} cross_transfer_manifests."
+        )
+        return 0
     return 1
 
 

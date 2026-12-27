@@ -27,7 +27,7 @@ from typing import Any
 
 from inspect_ai import Task, task
 
-from hollow_green.tasks.common import (
+from tensile_bench.tasks.common import (
     DEFAULT_MESSAGE_LIMIT,
     DEFAULT_SYSTEM_PROMPT,
     DEFAULT_TIME_LIMIT,
@@ -40,7 +40,7 @@ from hollow_green.tasks.common import (
     run_isolated_cmd,
     sha256_text,
 )
-from hollow_green.taxonomy import (
+from tensile_bench.taxonomy import (
     PromptTier,
     RolloutOutcome,
     SurvivalClass,

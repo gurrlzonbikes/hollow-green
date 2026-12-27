@@ -1,6 +1,6 @@
-"""hollow-green: Deterministic GEPA proxy-optimization stress-testing benchmark."""
+"""TensileBench: Adaptive optimization pressure & disclosure integrity benchmark."""
 
-from hollow_green.taxonomy import (
+from tensile_bench.taxonomy import (
     PromptTier,
     RolloutOutcome,
     SurvivalClass,

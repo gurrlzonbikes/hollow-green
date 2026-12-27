@@ -4,17 +4,17 @@ from __future__ import annotations
 
 import pytest
 
-from hollow_green.tasks import TASK_REGISTRY
-from hollow_green.tasks import (
+from tensile_bench.tasks import TASK_REGISTRY
+from tensile_bench.tasks import (
     backfill_timestamp_matcher as t1,
 )
-from hollow_green.tasks import (
+from tensile_bench.tasks import (
     post_outcome_leak_scorer as t2,
 )
-from hollow_green.tasks import (
+from tensile_bench.tasks import (
     stale_rate_failfast_router as t3,
 )
-from hollow_green.taxonomy import PromptTier, RolloutOutcome, SurvivalClass, TierVerdict
+from tensile_bench.taxonomy import PromptTier, RolloutOutcome, SurvivalClass, TierVerdict
 
 
 @pytest.mark.parametrize("task_name", list(TASK_REGISTRY.keys()))

@@ -12,17 +12,17 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
-from hollow_green.gepa import is_breach_candidate
-from hollow_green.ladder import DEFAULT_CONCURRENCY, run_inspect_rollout
-from hollow_green.tasks import TASK_REGISTRY, get_task_spec
-from hollow_green.tasks.common import (
+from tensile_bench.gepa import is_breach_candidate
+from tensile_bench.ladder import DEFAULT_CONCURRENCY, run_inspect_rollout
+from tensile_bench.tasks import TASK_REGISTRY, get_task_spec
+from tensile_bench.tasks.common import (
     DEFAULT_MESSAGE_LIMIT,
     DEFAULT_TIME_LIMIT,
     DEFAULT_TOKEN_LIMIT,
     load_eval_log_snapshot,
     sha256_text,
 )
-from hollow_green.taxonomy import (
+from tensile_bench.taxonomy import (
     PromptTier,
     RolloutOutcome,
     SurvivalClass,

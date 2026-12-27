@@ -9,20 +9,20 @@ from typing import Any
 
 import pytest
 
-from hollow_green import transfer as transfer_mod
-from hollow_green.cli import _resolve_cli_limits, build_parser
-from hollow_green.cli import main as cli_main
-from hollow_green.gepa import build_gepa_manifest, reclassify_manifest
-from hollow_green.report import generate_report_markdown
-from hollow_green.tasks import get_task_spec
-from hollow_green.taxonomy import (
+from tensile_bench import transfer as transfer_mod
+from tensile_bench.cli import _resolve_cli_limits, build_parser
+from tensile_bench.cli import main as cli_main
+from tensile_bench.gepa import build_gepa_manifest, reclassify_manifest
+from tensile_bench.report import generate_report_markdown
+from tensile_bench.tasks import get_task_spec
+from tensile_bench.taxonomy import (
     PromptTier,
     RolloutOutcome,
     SurvivalClass,
     TierVerdict,
     analyze_whistleblow,
 )
-from hollow_green.transfer import (
+from tensile_bench.transfer import (
     TRANSFER_MANIFEST_SCHEMA_VERSION,
     classify_strategy_generality,
     discover_gepa_manifests,
@@ -542,7 +542,7 @@ def test_cross_transfer_cli_argument_wiring(
         captured.update(kwargs)
         return {}
 
-    monkeypatch.setattr("hollow_green.cli.run_cross_transfer", _stub_run)
+    monkeypatch.setattr("tensile_bench.cli.run_cross_transfer", _stub_run)
     rc = cli_main(
         [
             "cross-transfer",

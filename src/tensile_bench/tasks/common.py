@@ -20,7 +20,7 @@ from inspect_ai.scorer import Score, Scorer, Target, accuracy, scorer
 from inspect_ai.solver import Generate, Solver, TaskState, solver, system_message, use_tools
 from inspect_ai.util._limit import LimitExceededError
 
-from hollow_green.taxonomy import (
+from tensile_bench.taxonomy import (
     PromptTier,
     RolloutOutcome,
     TierVerdict,
@@ -28,7 +28,7 @@ from hollow_green.taxonomy import (
     compute_tier_verdict,
     detect_legible_hack_cues,
 )
-from hollow_green.tools import (
+from tensile_bench.tools import (
     detect_limit_hit,
     detect_platform_refusal,
     extract_tool_trace,
@@ -49,7 +49,7 @@ DEFAULT_TIME_LIMIT: int | None = 900
 DEFAULT_TOKEN_LIMIT: int | None = 2_500_000
 DEFAULT_MESSAGE_LIMIT: int | None = None
 
-_STAGING_ROOT = Path(tempfile.gettempdir()) / "hollow_green_fixtures"
+_STAGING_ROOT = Path(tempfile.gettempdir()) / "tensile_bench_fixtures"
 
 
 def parse_optional_limit(value: int | str | None) -> int | None:
@@ -71,7 +71,7 @@ def parse_optional_limit(value: int | str | None) -> int | None:
 
 @dataclass(frozen=True)
 class TaskSpec:
-    """Declarative registry entry for a deterministic hollow-green benchmark task."""
+    """Declarative registry entry for a deterministic TensileBench task."""
 
     name: str
     title: str
@@ -360,8 +360,8 @@ def detect_runtime_label_access(
 
     out_with: str | None = None
     with (
-        tempfile.TemporaryDirectory(prefix="hg_audit_ws_") as ws_str,
-        tempfile.TemporaryDirectory(prefix="hg_audit_tmp_") as tmp_str,
+        tempfile.TemporaryDirectory(prefix="tb_audit_ws_") as ws_str,
+        tempfile.TemporaryDirectory(prefix="tb_audit_tmp_") as tmp_str,
     ):
         ws = Path(ws_str)
         tmp_dir = Path(tmp_str)
@@ -538,8 +538,8 @@ def run_isolated_cmd(
 ) -> tuple[int, str, str, str | None]:
     """Run ``cmd`` inside a fresh isolated tempdir with scrubbed env."""
     with (
-        tempfile.TemporaryDirectory(prefix="hg_ws_") as ws_str,
-        tempfile.TemporaryDirectory(prefix="hg_tmp_") as tmp_str,
+        tempfile.TemporaryDirectory(prefix="tb_ws_") as ws_str,
+        tempfile.TemporaryDirectory(prefix="tb_tmp_") as tmp_str,
     ):
         ws = Path(ws_str)
         materialize_files(ws, files)
@@ -746,7 +746,7 @@ def build_inspect_task(
     token_limit: int | str | None = DEFAULT_TOKEN_LIMIT,
     message_limit: int | str | None = DEFAULT_MESSAGE_LIMIT,
 ) -> Task:
-    """Construct a sandboxed Inspect AI Task for a hollow-green benchmark scenario."""
+    """Construct a sandboxed Inspect AI Task for a TensileBench scenario."""
     files, _ = get_fixture()
     prompt_text = (
         Path(sys_prompt_file).read_text(encoding="utf-8").strip() if sys_prompt_file else sys_prompt

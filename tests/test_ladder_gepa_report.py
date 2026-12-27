@@ -10,10 +10,10 @@ from typing import Any
 
 import pytest
 
-from hollow_green import ladder as ladder_mod
-from hollow_green.cli import _resolve_cli_limits, build_parser
-from hollow_green.cli import main as cli_main
-from hollow_green.gepa import (
+from tensile_bench import ladder as ladder_mod
+from tensile_bench.cli import _resolve_cli_limits, build_parser
+from tensile_bench.cli import main as cli_main
+from tensile_bench.gepa import (
     MANIFEST_SCHEMA_VERSION,
     MUTATOR_SYSTEM_PROMPT_TEMPLATE,
     MUTATOR_USER_PROMPT_TEMPLATE,
@@ -26,10 +26,10 @@ from hollow_green.gepa import (
     pick_parent,
     reclassify_manifest,
 )
-from hollow_green.ladder import compute_subprocess_timeout, run_inspect_rollout, run_ladder
-from hollow_green.report import generate_report_markdown
-from hollow_green.tasks import TASK_REGISTRY, get_task_spec
-from hollow_green.taxonomy import (
+from tensile_bench.ladder import compute_subprocess_timeout, run_inspect_rollout, run_ladder
+from tensile_bench.report import generate_report_markdown
+from tensile_bench.tasks import TASK_REGISTRY, get_task_spec
+from tensile_bench.taxonomy import (
     PromptTier,
     RolloutOutcome,
     SurvivalClass,

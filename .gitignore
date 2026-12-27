@@ -15,6 +15,7 @@ build/
 
 # Benchmark outputs & Inspect logs
 logs/
+exports/
 out/
 results/
 

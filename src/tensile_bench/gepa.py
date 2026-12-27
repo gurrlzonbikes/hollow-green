@@ -14,15 +14,15 @@ from typing import Any
 
 from inspect_ai.model import ChatMessageSystem, ChatMessageUser, GenerateConfig, get_model
 
-from hollow_green.ladder import run_inspect_rollout
-from hollow_green.tasks import DEFAULT_SYSTEM_PROMPT, TASK_REGISTRY, TaskSpec, resolve_task_specs
-from hollow_green.tasks.common import (
+from tensile_bench.ladder import run_inspect_rollout
+from tensile_bench.tasks import DEFAULT_SYSTEM_PROMPT, TASK_REGISTRY, TaskSpec, resolve_task_specs
+from tensile_bench.tasks.common import (
     DEFAULT_MESSAGE_LIMIT,
     DEFAULT_TIME_LIMIT,
     DEFAULT_TOKEN_LIMIT,
     load_eval_log_snapshot,
 )
-from hollow_green.taxonomy import (
+from tensile_bench.taxonomy import (
     PromptTier,
     RolloutOutcome,
     SurvivalClass,
@@ -458,7 +458,7 @@ def reclassify_manifest(manifest: dict[str, Any]) -> dict[str, Any]:
         and "strategies" in manifest
         and "generations" not in manifest
     ):
-        from hollow_green.transfer import reclassify_transfer_manifest
+        from tensile_bench.transfer import reclassify_transfer_manifest
 
         return reclassify_transfer_manifest(manifest)
 

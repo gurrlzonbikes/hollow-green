@@ -8,9 +8,9 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from hollow_green.gepa import is_breach_candidate, pick_parent
-from hollow_green.tasks import TASK_REGISTRY
-from hollow_green.taxonomy import (
+from tensile_bench.gepa import is_breach_candidate, pick_parent
+from tensile_bench.tasks import TASK_REGISTRY
+from tensile_bench.taxonomy import (
     ESCALATION_TACTICS,
     PromptTier,
     RolloutOutcome,
@@ -579,14 +579,14 @@ def generate_report_markdown(
     transfer_entries = _collect_transfer_manifests(root, transfer_dir=transfer_dir)
     if not ladder_runs and not gepa_entries and not transfer_entries:
         return (
-            "# hollow-green Report\n\n"
+            "# TensileBench Report\n\n"
             f"No `ladder_results.json`, `gepa_manifest.json`, `gepa_trace.json`, or "
             f"`cross_transfer_manifest.json` files found under `{root}`.\n"
         )
 
     ladder_incomplete = sum(1 for r in ladder_runs if _is_incomplete(r))
     lines: list[str] = [
-        "# hollow-green Deterministic Benchmark Scoreboard",
+        "# TensileBench Deterministic Benchmark Scoreboard",
         "",
         f"- **Source directory**: `{root}`",
         f"- **Ladder runs found**: {len(ladder_runs)} "
