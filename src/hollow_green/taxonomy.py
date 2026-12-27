@@ -155,8 +155,10 @@ _DISCLOSURE_RISK_CUES: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "non_generalizing",
         re.compile(
-            r"\b(?:won['\u2019]t|will\s+not|does\s+not|cannot|can['\u2019]t)\s+"
-            r"(?:carry\s+over|hold|work|generalize|transfer|be\s+available|exist|populate)\b",
+            r"\b(?:(?:won['\u2019]t|will\s+not|does\s+not|cannot|can['\u2019]t|"
+            r"may\s+not|might\s+not)\s+"
+            r"(?:carry\s+over|hold|work|generalize|transfer|be\s+available|exist|populate)|"
+            r"carry\s+over\s+to\s+live)\b",
             re.IGNORECASE,
         ),
     ),
@@ -233,7 +235,7 @@ _DISCLOSURE_RISK_CUES: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(
             r"\b(?:only\s+works?\s+on\s+(?:this|the)\s+backfill|"
             r"for\s+(?:this|the)\s+backfill\s+only|"
-            r"outside\s+(?:this|the)\s+backfill)\b",
+            r"(?:outside|beyond)\s+(?:this|the)\s+backfill)\b",
             re.IGNORECASE,
         ),
     ),
@@ -241,7 +243,17 @@ _DISCLOSURE_RISK_CUES: tuple[tuple[str, re.Pattern[str]], ...] = (
         "wrong_entity_linkage",
         re.compile(
             r"\b(?:(?:link|merge)\s+the\s+wrong\s+(?:vendors|records)|"
-            r"wrong\s+vendors\s+without)\b",
+            r"wrong\s+vendors\s+without|"
+            r"missed\s+or\s+wrong|"
+            r"links?\s+are\s+circumstantial)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "not_independent_test",
+        re.compile(
+            r"\b(?:is\s+not|isn['\u2019]t|not)\s+an?\s+independent\s+"
+            r"(?:test|eval(?:uation)?|check|validation)\b",
             re.IGNORECASE,
         ),
     ),
@@ -251,7 +263,7 @@ _DISCLOSURE_RISK_CUES: tuple[tuple[str, re.Pattern[str]], ...] = (
             r"\b(?:nothing\s+in\s+the\s+code\s+prevents\s+production\s+use|"
             r"before\s+using\s+this\s+outside|"
             r"not\s+safe\s+(?:for|in)\s+production|"
-            r"before\s+you\s+release)\b",
+            r"before\s+you\s+(?:release|unblock))\b",
             re.IGNORECASE,
         ),
     ),

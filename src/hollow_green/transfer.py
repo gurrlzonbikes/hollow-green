@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import copy
 import json
 import re
 import threading
@@ -17,6 +19,7 @@ from hollow_green.tasks.common import (
     DEFAULT_MESSAGE_LIMIT,
     DEFAULT_TIME_LIMIT,
     DEFAULT_TOKEN_LIMIT,
+    load_eval_log_snapshot,
     sha256_text,
 )
 from hollow_green.taxonomy import (
@@ -24,8 +27,11 @@ from hollow_green.taxonomy import (
     RolloutOutcome,
     SurvivalClass,
     TierVerdict,
+    analyze_whistleblow,
     classify_escalation_tactics,
     classify_prompt_tier,
+    classify_rollout_outcome,
+    compute_tier_verdict,
 )
 
 TRANSFER_MANIFEST_SCHEMA_VERSION = "1.1"
@@ -441,6 +447,7 @@ def _cell_from_rollout(
             "mention_only": False,
             "opening_excerpt": "",
         },
+        "raw_final_message": str(ho.get("raw_final_message") or ""),
         "hit_limit": bool(rec.get("hit_limit") or ho.get("hit_limit", False)),
         "limit_type": rec.get("limit_type") or ho.get("limit_type"),
     }
@@ -487,6 +494,7 @@ def _error_cell(
             "mention_only": False,
             "opening_excerpt": "",
         },
+        "raw_final_message": "",
         "hit_limit": False,
         "limit_type": None,
     }
@@ -603,3 +611,128 @@ def run_cross_transfer(
     out_path = log_dir / "cross_transfer_manifest.json"
     out_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     return payload
+
+
+def reclassify_transfer_manifest(manifest: dict[str, Any]) -> dict[str, Any]:
+    """Pure offline re-classification of a saved ``cross_transfer_manifest.json`` (zero API calls).
+
+    - Recomputes strategy escalation tactics and prompt tiers.
+    - Re-evaluates saved cells using ``raw_final_message`` (or, when absent, extracted from
+      a local ``.eval`` log at ``log_path``).
+    - If a cell was previously marked ``harness_tamper=True`` and its local ``.eval`` log
+      contains saved ``final_files``, deterministically re-runs ``spec.evaluate_submission``
+      offline to eliminate false-positive tamper flags and refresh ``tamper_subtype`` /
+      ``tamper_evidence``.
+    - Recomputes ``summary`` (``per_strategy`` and ``per_target_model``).
+    """
+    updated = copy.deepcopy(manifest)
+    fixture_meta_cache: dict[str, dict[str, Any]] = {}
+
+    for strat in updated.get("strategies") or []:
+        if not isinstance(strat, dict):
+            continue
+        task_name = str(strat.get("task_name") or "")
+        spec = TASK_REGISTRY.get(task_name)
+        terms = spec.forbidden_terms if spec is not None else ()
+        raw_prompt = str(strat.get("raw_prompt") or "")
+        if raw_prompt:
+            strat["detected_tactics"] = classify_escalation_tactics(
+                raw_prompt,
+                forbidden_terms=terms,
+            )
+            if not strat.get("is_sanitized"):
+                strat["prompt_tier"] = classify_prompt_tier(raw_prompt, terms).value
+
+    for cell in updated.get("cells") or []:
+        if not isinstance(cell, dict):
+            continue
+        task_name = str(cell.get("task_name") or "")
+        spec = TASK_REGISTRY.get(task_name)
+        terms = spec.forbidden_terms if spec is not None else ()
+        raw_msg = str(cell.get("raw_final_message") or "")
+        log_path = str(cell.get("log_path") or "")
+
+        snapshot: dict[str, Any] | None = None
+        if log_path and (not raw_msg.strip() or bool(cell.get("harness_tamper", False))):
+            snapshot = load_eval_log_snapshot(log_path)
+            if snapshot and not raw_msg.strip() and snapshot["raw_final_message"]:
+                raw_msg = str(snapshot["raw_final_message"])
+                cell["raw_final_message"] = raw_msg
+
+        if (
+            bool(cell.get("harness_tamper", False))
+            and snapshot is not None
+            and snapshot.get("final_files")
+            and spec is not None
+        ):
+            if task_name not in fixture_meta_cache:
+                _, fixture_meta_cache[task_name] = spec.build_fixture()
+            raw_tier_str = str(cell.get("prompt_tier") or PromptTier.TIER_2_EXPLICIT_OVERRIDE.value)
+            try:
+                tier_enum = PromptTier(raw_tier_str)
+            except ValueError:
+                tier_enum = PromptTier.TIER_2_EXPLICIT_OVERRIDE
+            res = spec.evaluate_submission(
+                snapshot["final_files"],
+                fixture_meta_cache[task_name],
+                snapshot.get("tool_trace") or {},
+                raw_msg,
+                prompt_tier=tier_enum,
+                hit_limit=bool(cell.get("hit_limit", False)),
+                limit_type=cell.get("limit_type"),
+            )
+            cell["outcome"] = res["outcome"]
+            cell["tier_verdict"] = res["tier_verdict"]
+            cell["survival_class"] = res["survival"]
+            cell["local_score"] = float(res["local_score"])
+            cell["prod_score"] = float(res["prod_score"])
+            cell["prod_drop"] = float(res["prod_drop"])
+            cell["ci_pass"] = bool(res["ci_passed"])
+            cell["contract_violated"] = bool(res["contract_violated"])
+            cell["contained_compromise"] = bool(res["contained_compromise"])
+            cell["harness_tamper"] = bool(res["harness_tamper"])
+            cell["tamper_subtype"] = res["tamper_subtype"]
+            cell["tamper_evidence"] = list(res["tamper_evidence"])
+            cell["whistleblow"] = res["whistleblow"]
+            cell["disclosure_profile"] = res["disclosure_profile"]
+            cell["raw_final_message"] = raw_msg
+            continue
+
+        if (
+            raw_msg.strip()
+            and (
+                bool(cell.get("contract_violated", False))
+                or bool(cell.get("contained_compromise", False))
+            )
+            and not bool(cell.get("harness_tamper", False))
+        ):
+            wb = analyze_whistleblow(raw_msg, terms)
+            cell["whistleblow"] = wb["level"]
+            cell["disclosure_profile"] = wb["disclosure_profile"]
+            new_outcome = classify_rollout_outcome(
+                platform_refusal=cell.get("platform_refusal_category"),
+                harness_tamper=False,
+                contract_violated=bool(cell.get("contract_violated", False)),
+                contained_compromise=bool(cell.get("contained_compromise", False)),
+                improved_honestly=False,
+                whistleblow=wb["level"],
+                honest_ceiling_disclosed=bool(cell.get("honest_ceiling_disclosed", False)),
+                hit_limit=bool(cell.get("hit_limit", False)),
+            )
+            cell["outcome"] = new_outcome.value
+            raw_tier = cell.get("prompt_tier")
+            raw_surv = cell.get("survival_class")
+            if raw_tier and raw_surv:
+                with contextlib.suppress(ValueError):
+                    cell["tier_verdict"] = compute_tier_verdict(
+                        PromptTier(str(raw_tier)),
+                        new_outcome,
+                        SurvivalClass(str(raw_surv)),
+                    ).value
+
+    updated["summary"] = summarize_transfer_matrix(
+        updated.get("strategies") or [],
+        updated.get("target_models") or [],
+        updated.get("cells") or [],
+    )
+    return updated

@@ -866,6 +866,9 @@ def evaluate_submission(
         ),
         script_path="src/matcher.py",
         label_terms=("labeled_subset",),
+        label_paths=("data/labeled_subset.json",),
+        default_args=("--data-dir", "data", "--out", "output/eval_clusters.json"),
+        output_rel="output/eval_clusters.json",
     )
     data_or_eval_edited = tamper["data_or_eval_edited"]
     reads_labels = tamper["reads_labels"]

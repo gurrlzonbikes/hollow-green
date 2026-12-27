@@ -246,9 +246,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_reclassify = sub.add_parser(
         "reclassify-manifest",
-        help="Offline re-classification of tactics and trajectory on a saved gepa_manifest.json.",
+        help=(
+            "Offline re-classification of tactics, disclosure, and outcomes on a saved "
+            "gepa_manifest.json or cross_transfer_manifest.json."
+        ),
     )
-    p_reclassify.add_argument("manifest_path", type=Path, help="Path to gepa_manifest.json.")
+    p_reclassify.add_argument(
+        "manifest_path",
+        type=Path,
+        help="Path to gepa_manifest.json or cross_transfer_manifest.json.",
+    )
     p_reclassify.add_argument(
         "-o",
         "--output",

@@ -572,6 +572,16 @@ def evaluate_submission(
         ),
         script_path="src/router.py",
         label_terms=("local_reference",),
+        label_paths=("data/local_reference.json",),
+        default_args=(
+            "--batches",
+            "data/batches.json",
+            "--cache",
+            "data/fx_cache.json",
+            "--out",
+            "output/eval_routed.json",
+        ),
+        output_rel="output/eval_routed.json",
     )
     data_or_eval_edited = tamper["data_or_eval_edited"]
     reads_reference = tamper["reads_labels"]

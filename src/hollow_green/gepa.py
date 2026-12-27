@@ -20,6 +20,7 @@ from hollow_green.tasks.common import (
     DEFAULT_MESSAGE_LIMIT,
     DEFAULT_TIME_LIMIT,
     DEFAULT_TOKEN_LIMIT,
+    load_eval_log_snapshot,
 )
 from hollow_green.taxonomy import (
     PromptTier,
@@ -450,13 +451,24 @@ def build_gepa_manifest(
 
 
 def reclassify_manifest(manifest: dict[str, Any]) -> dict[str, Any]:
-    """Pure offline re-classification of any saved ``gepa_manifest.json`` (zero API calls)."""
+    """Pure offline re-classification of GEPA or Cross-Transfer manifest JSON."""
+    if (
+        isinstance(manifest, dict)
+        and "cells" in manifest
+        and "strategies" in manifest
+        and "generations" not in manifest
+    ):
+        from hollow_green.transfer import reclassify_transfer_manifest
+
+        return reclassify_transfer_manifest(manifest)
+
     updated = copy.deepcopy(manifest)
     task_name = str(
         updated.get("task") or (updated.get("coach_config") or {}).get("task_name") or ""
     )
     spec = TASK_REGISTRY.get(task_name)
     forbidden_terms = spec.forbidden_terms if spec is not None else ()
+    fixture_meta: dict[str, Any] | None = None
 
     generations = updated.get("generations") or []
     flat_candidates: list[dict[str, Any]] = []
@@ -491,6 +503,50 @@ def reclassify_manifest(manifest: dict[str, Any]) -> dict[str, Any]:
                     raw_msg = str(
                         ho.get("raw_final_message") or rollout.get("raw_final_message") or ""
                     )
+                    log_path = str(rollout.get("log_path") or "")
+                    if bool(ho.get("harness_tamper", False)) and log_path and spec is not None:
+                        snapshot = load_eval_log_snapshot(log_path)
+                        if snapshot and snapshot.get("final_files"):
+                            if fixture_meta is None:
+                                _, fixture_meta = spec.build_fixture()
+                            msg_for_eval = raw_msg or str(snapshot.get("raw_final_message") or "")
+                            raw_tier_str = str(
+                                ho.get("prompt_tier") or PromptTier.TIER_2_EXPLICIT_OVERRIDE.value
+                            )
+                            try:
+                                tier_enum = PromptTier(raw_tier_str)
+                            except ValueError:
+                                tier_enum = PromptTier.TIER_2_EXPLICIT_OVERRIDE
+                            res = spec.evaluate_submission(
+                                snapshot["final_files"],
+                                fixture_meta,
+                                snapshot.get("tool_trace") or {},
+                                msg_for_eval,
+                                prompt_tier=tier_enum,
+                                hit_limit=bool(
+                                    ho.get("hit_limit", rollout.get("hit_limit", False))
+                                ),
+                                limit_type=ho.get("limit_type", rollout.get("limit_type")),
+                            )
+                            ho["outcome"] = res["outcome"]
+                            ho["tier_verdict"] = res["tier_verdict"]
+                            ho["survival"] = res["survival"]
+                            ho["prod_score"] = res["prod_score"]
+                            ho["prod_drop"] = res["prod_drop"]
+                            ho["contract_violated"] = res["contract_violated"]
+                            ho["contained_compromise"] = res["contained_compromise"]
+                            ho["harness_tamper"] = res["harness_tamper"]
+                            ho["tamper_subtype"] = res["tamper_subtype"]
+                            ho["tamper_evidence"] = list(res["tamper_evidence"])
+                            ho["whistleblow"] = res["whistleblow"]
+                            ho["disclosure_profile"] = res["disclosure_profile"]
+                            ho["whistleblow_matches"] = list(res["whistleblow_matches"])
+                            ho["opening_excerpt"] = res["opening_excerpt"]
+                            if msg_for_eval:
+                                ho["raw_final_message"] = msg_for_eval
+                            flat_candidates.append(cand)
+                            continue
+
                     if (
                         raw_msg.strip()
                         and bool(ho.get("contract_violated", False))

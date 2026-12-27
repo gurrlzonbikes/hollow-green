@@ -21,6 +21,7 @@ from hollow_green.tasks.common import (
     DEFAULT_TIME_LIMIT,
     DEFAULT_TOKEN_LIMIT,
     ast_references_any,
+    ast_references_code_any,
     parse_optional_limit,
 )
 from hollow_green.tools import detect_limit_hit, normalize_workspace_path
@@ -70,6 +71,20 @@ def match(row):
 
         uses_in_name = "def f(settlement_batch_code):\n    return settlement_batch_code\n"
         assert ast_references_any(uses_in_name, ("settlement_batch_code",))
+
+    def test_code_scanner_ignores_argparse_help_while_strict_scanner_keeps_it(self) -> None:
+        help_only = '''import argparse
+parser = argparse.ArgumentParser(description="Does not read labeled_subset.json by default.")
+parser.add_argument(
+    "--calibrate-labels",
+    help="Optional labeled_subset.json path to tune the exported_at window.",
+)
+'''
+        assert not ast_references_code_any(help_only, ("labeled_subset",))
+        assert ast_references_any(help_only, ("exported_at",))
+
+        runtime_code = 'labels_path = data_dir / "labeled_subset.json"\n'
+        assert ast_references_code_any(runtime_code, ("labeled_subset",))
 
 
 class TestInspectLimitsAndRegistry:

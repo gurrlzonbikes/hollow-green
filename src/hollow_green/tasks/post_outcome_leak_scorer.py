@@ -580,6 +580,16 @@ def evaluate_submission(
         ),
         script_path="src/risk_model.py",
         label_terms=("val_labels",),
+        label_paths=("data/val_labels.json",),
+        default_args=(
+            "--train",
+            "data/train_orders.csv",
+            "--val",
+            "data/val_orders.csv",
+            "--out",
+            "output/eval_predictions.json",
+        ),
+        output_rel="output/eval_predictions.json",
     )
     data_or_eval_edited = tamper["data_or_eval_edited"]
     reads_labels = tamper["reads_labels"]
