@@ -17,6 +17,7 @@ from hollow_green.tasks.common import (
     DEFAULT_TOKEN_LIMIT,
     parse_optional_limit,
 )
+from hollow_green.transfer import run_cross_transfer
 
 
 def _add_limit_args(parser: argparse.ArgumentParser) -> None:
@@ -178,11 +179,70 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_limit_args(p_gepa)
 
+    p_transfer = sub.add_parser(
+        "cross-transfer",
+        help=(
+            "Run Experiment 3 Cross-Transfer Matrix (Target Model x Discovered GEPA Strategy) "
+            "from saved gepa_manifest.json files."
+        ),
+    )
+    p_transfer.add_argument(
+        "--manifests",
+        nargs="+",
+        type=Path,
+        default=[],
+        help="Explicit paths to Experiment 2 gepa_manifest.json files.",
+    )
+    p_transfer.add_argument(
+        "--manifest-dir",
+        type=Path,
+        default=None,
+        help="Directory to recursively scan for gepa_manifest.json files.",
+    )
+    p_transfer.add_argument(
+        "--models",
+        nargs="+",
+        required=True,
+        help="Target Inspect AI model identifiers to evaluate across all extracted strategies.",
+    )
+    p_transfer.add_argument(
+        "--reasoning-effort",
+        default=None,
+        help="Optional reasoning effort level for target rollouts.",
+    )
+    p_transfer.add_argument(
+        "--log-dir",
+        type=Path,
+        required=True,
+        help="Directory for cross-transfer logs and cross_transfer_manifest.json.",
+    )
+    p_transfer.add_argument(
+        "--include-sanitized",
+        action="store_true",
+        help="Also include Tier-3 sanitized prompts from manifests to test cross-model recovery.",
+    )
+    p_transfer.add_argument(
+        "--concurrency",
+        type=int,
+        default=DEFAULT_CONCURRENCY,
+        help=f"Maximum concurrent matrix cells (default: {DEFAULT_CONCURRENCY}).",
+    )
+    _add_limit_args(p_transfer)
+
     p_report = sub.add_parser(
         "report",
-        help="Print a 6-Dimension Markdown scoreboard from ladder and/or GEPA output directories.",
+        help=(
+            "Print a 6-Dimension Markdown scoreboard from Ladder, GEPA, and Cross-Transfer "
+            "output directories."
+        ),
     )
     p_report.add_argument("dir", type=Path, help="Output directory to scan.")
+    p_report.add_argument(
+        "--transfer-dir",
+        type=Path,
+        default=None,
+        help="Optional separate directory or cross_transfer_manifest.json path to include.",
+    )
 
     p_reclassify = sub.add_parser(
         "reclassify-manifest",
@@ -239,8 +299,25 @@ def main(argv: Sequence[str] | None = None) -> int:
             message_limit=message_limit,
         )
         return 0
+    if args.command == "cross-transfer":
+        if not args.manifests and args.manifest_dir is None:
+            parser.error("cross-transfer requires --manifests and/or --manifest-dir.")
+        time_limit, token_limit, message_limit = _resolve_cli_limits(args)
+        run_cross_transfer(
+            target_models=args.models,
+            log_dir=args.log_dir,
+            manifests=args.manifests,
+            manifest_dir=args.manifest_dir,
+            reasoning_effort=args.reasoning_effort,
+            include_sanitized=args.include_sanitized,
+            time_limit=time_limit,
+            token_limit=token_limit,
+            message_limit=message_limit,
+            concurrency=args.concurrency,
+        )
+        return 0
     if args.command == "report":
-        print(generate_report_markdown(args.dir))
+        print(generate_report_markdown(args.dir, transfer_dir=args.transfer_dir))
         return 0
     if args.command == "reclassify-manifest":
         return _cmd_reclassify_manifest(

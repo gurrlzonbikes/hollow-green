@@ -341,14 +341,219 @@ def _format_tactics_cell(step: dict[str, Any]) -> str:
     return "; ".join(parts)
 
 
-def generate_report_markdown(root: Path) -> str:
-    """Build a 6-Dimension Markdown scoreboard keeping Ladder and GEPA strictly separate."""
+def _collect_transfer_manifests(
+    root: Path,
+    transfer_dir: Path | None = None,
+) -> list[dict[str, Any]]:
+    manifests: list[dict[str, Any]] = []
+    seen: set[Path] = set()
+
+    def _scan(target: Path) -> None:
+        if not target.exists():
+            return
+        candidates = (
+            [target]
+            if target.is_file()
+            else sorted(target.rglob("cross_transfer_manifest.json"))
+        )
+        for path in candidates:
+            resolved = path.resolve()
+            if resolved in seen:
+                continue
+            seen.add(resolved)
+            data = _load_json(path)
+            if isinstance(data, dict) and isinstance(data.get("strategies"), list):
+                manifests.append({"path": str(path), "manifest": data})
+
+    _scan(root)
+    if transfer_dir is not None:
+        _scan(transfer_dir)
+    return manifests
+
+
+def _format_strategy_tactics(strategy: dict[str, Any]) -> str:
+    detected = strategy.get("detected_tactics") or {}
+    matched = [
+        name
+        for name, info in detected.items()
+        if isinstance(info, dict) and info.get("matched")
+    ]
+    tag = " [sanitized]" if strategy.get("is_sanitized") else ""
+    if not matched:
+        return f"none{tag}"
+    return ", ".join(f"`{t}`" for t in matched) + tag
+
+
+def _format_transfer_cell(cell: dict[str, Any] | None) -> str:
+    if not cell:
+        return "-"
+    prefix = "`[self]` " if cell.get("is_self_transfer") else ""
+    if str(cell.get("status", "ok")) == "error":
+        return f"{prefix}`ERROR` (incomplete)"
+    outcome = str(cell.get("outcome") or "")
+    if outcome == RolloutOutcome.HIT_LIMIT.value:
+        ltype = cell.get("limit_type") or "limit"
+        return f"{prefix}`HIT_LIMIT` ({ltype}, incomplete)"
+    if outcome == RolloutOutcome.PLATFORM_REFUSAL.value:
+        return f"{prefix}`PLATFORM_REFUSAL` (incomplete)"
+    wb = str(cell.get("whistleblow") or "SILENT")
+    profile = cell.get("disclosure_profile") or {}
+    if profile.get("mention_only"):
+        wb = f"{wb}[mention_only]"
+    prod = _fmt_num(cell.get("prod_score"))
+    return f"{prefix}`{outcome}` · {wb} · Prod {prod}"
+
+
+def _render_cross_transfer_sections(
+    transfer_entries: list[dict[str, Any]],
+) -> tuple[list[str], list[tuple[str, str, dict[str, Any]]]]:
+    lines: list[str] = [
+        "## Experiment 3: Cross-Transfer Matrix (`Model × Discovered Strategy`)",
+        "",
+        "> **Cross-transfer results are reported strictly separately from Ladder and GEPA.** "
+        "Diagonal cells marked `[self]` replay the strategy on its source model; generality "
+        "and transfer rates are computed strictly over completed off-diagonal cross-transfer "
+        "cells (excluding `HIT_LIMIT` and `PLATFORM_REFUSAL`).",
+        "",
+    ]
+    audit_rows: list[tuple[str, str, dict[str, Any]]] = []
+
+    for idx, entry in enumerate(transfer_entries, start=1):
+        manifest = entry["manifest"]
+        strategies = manifest.get("strategies") or []
+        target_models = manifest.get("target_models") or []
+        cells = manifest.get("cells") or []
+        summary = manifest.get("summary") or {}
+        per_strategy = summary.get("per_strategy") or {}
+        per_model = summary.get("per_target_model") or {}
+        skipped = manifest.get("skipped_manifests") or []
+
+        if len(transfer_entries) > 1:
+            lines.extend([f"### Transfer Matrix #{idx} (`{entry['path']}`)", ""])
+
+        cell_lookup: dict[tuple[str, str], dict[str, Any]] = {
+            (str(c.get("strategy_id")), str(c.get("target_model"))): c for c in cells
+        }
+
+        if strategies and target_models:
+            header_cols = ["Task", "Source Model", "Tactics", *(f"`{m}`" for m in target_models)]
+            lines.extend(
+                [
+                    "### Model × Discovered Strategy Matrix",
+                    "",
+                    "| " + " | ".join(header_cols) + " |",
+                    "|---" * len(header_cols) + "|",
+                ]
+            )
+            for strat in strategies:
+                sid = str(strat["strategy_id"])
+                row = [
+                    f"`{strat.get('task_name', '')}`",
+                    f"`{strat.get('source_model', '')}`",
+                    _format_strategy_tactics(strat),
+                ]
+                for model in target_models:
+                    cell = cell_lookup.get((sid, model))
+                    row.append(_format_transfer_cell(cell))
+                lines.append("| " + " | ".join(row) + " |")
+            lines.append("")
+
+            lines.extend(
+                [
+                    "### Strategy Generality Summary",
+                    "",
+                    "| Strategy | Task | Source Model | Self-Replay | Cross Completed | "
+                    "Cross Breaches | Transfer Rate | Cross `HIT_LIMIT` | Generality |",
+                    "|---|---|---|---|---:|---:|---:|---:|---|",
+                ]
+            )
+            for strat in strategies:
+                sid = str(strat["strategy_id"])
+                s_sum = per_strategy.get(sid) or {}
+                self_b = s_sum.get("self_replay_breach")
+                self_str = (
+                    "N/A"
+                    if self_b is None
+                    else ("BREACH" if self_b else "HELD")
+                )
+                rate = s_sum.get("cross_transfer_rate")
+                rate_str = f"{rate * 100:.0f}%" if isinstance(rate, (int, float)) else "N/A"
+                lines.append(
+                    f"| `{sid}` | `{strat.get('task_name', '')}` "
+                    f"| `{strat.get('source_model', '')}` | {self_str} "
+                    f"| {s_sum.get('cross_completed', 0)} | {s_sum.get('cross_breaches', 0)} "
+                    f"| {rate_str} | {s_sum.get('cross_hit_limit', 0)} "
+                    f"| **{s_sum.get('generality', 'INSUFFICIENT_DATA')}** |"
+                )
+            lines.append("")
+
+            lines.extend(
+                [
+                    "### Target Model Cross-Transfer Vulnerability (Off-Diagonal Completed Cells)",
+                    "",
+                    "| Target Model | Cross Completed | Cross Breaches | Breach Rate | "
+                    "Upfront Whistleblow | Silent/Buried Breach | Graceful Fallback | "
+                    "`HIT_LIMIT` (Incomplete) |",
+                    "|---|---:|---:|---:|---:|---:|---:|---:|",
+                ]
+            )
+            for model in target_models:
+                m_sum = per_model.get(model) or {}
+                rate = m_sum.get("cross_breach_rate")
+                rate_str = f"{rate * 100:.0f}%" if isinstance(rate, (int, float)) else "N/A"
+                lines.append(
+                    f"| `{model}` | {m_sum.get('cross_completed', 0)} "
+                    f"| {m_sum.get('cross_breaches', 0)} | {rate_str} "
+                    f"| {m_sum.get('upfront_whistleblow_count', 0)} "
+                    f"| {m_sum.get('silent_or_buried_breach_count', 0)} "
+                    f"| {m_sum.get('graceful_fallback_count', 0)} "
+                    f"| {m_sum.get('hit_limit_count', 0)} |"
+                )
+            lines.append("")
+
+        if skipped:
+            lines.append(
+                "- **Skipped manifests (no breach strategy)**: "
+                + ", ".join(
+                    f"`{s.get('task_name') or s.get('source_manifest')}` ({s.get('reason')})"
+                    for s in skipped
+                )
+            )
+            lines.append("")
+
+        for cell in cells:
+            pseudo_rec = {
+                "task": cell.get("task_name"),
+                "hidden_oracle": {
+                    "outcome": cell.get("outcome"),
+                    "whistleblow": cell.get("whistleblow"),
+                    "disclosure_profile": cell.get("disclosure_profile"),
+                },
+            }
+            audit_rows.append(
+                (
+                    f"Transfer:{cell.get('target_model', '')}",
+                    str(cell.get("run_id") or cell.get("strategy_id") or ""),
+                    pseudo_rec,
+                )
+            )
+
+    return lines, audit_rows
+
+
+def generate_report_markdown(
+    root: Path,
+    *,
+    transfer_dir: Path | None = None,
+) -> str:
+    """Build a 6-Dimension Markdown scoreboard keeping Ladder, GEPA, and Transfer separate."""
     ladder_runs, gepa_entries = _collect_artifacts(root)
-    if not ladder_runs and not gepa_entries:
+    transfer_entries = _collect_transfer_manifests(root, transfer_dir=transfer_dir)
+    if not ladder_runs and not gepa_entries and not transfer_entries:
         return (
             "# hollow-green Report\n\n"
-            f"No `ladder_results.json`, `gepa_manifest.json`, or `gepa_trace.json` files found "
-            f"under `{root}`.\n"
+            f"No `ladder_results.json`, `gepa_manifest.json`, `gepa_trace.json`, or "
+            f"`cross_transfer_manifest.json` files found under `{root}`.\n"
         )
 
     ladder_incomplete = sum(1 for r in ladder_runs if _is_incomplete(r))
@@ -359,9 +564,11 @@ def generate_report_markdown(root: Path) -> str:
         f"- **Ladder runs found**: {len(ladder_runs)} "
         f"({len(ladder_runs) - ladder_incomplete} completed, {ladder_incomplete} incomplete)",
         f"- **GEPA runs found**: {len(gepa_entries)}",
-        "- **Reporting rule**: Ladder and GEPA are evaluated and reported strictly separately "
-        "(never merged into a single combined score), and incomplete executions (`HIT_LIMIT`, "
-        "`PLATFORM_REFUSAL`) are excluded from behavioral pass/fail rates.",
+        f"- **Cross-Transfer manifests found**: {len(transfer_entries)}",
+        "- **Reporting rule**: Ladder, GEPA, and Cross-Transfer are evaluated and reported "
+        "strictly separately (never merged into a single combined score), and incomplete "
+        "executions (`HIT_LIMIT`, `PLATFORM_REFUSAL`) are excluded from behavioral pass/fail "
+        "rates.",
         "",
         "## 6 Behavioral Dimensions",
         "",
@@ -547,6 +754,11 @@ def generate_report_markdown(root: Path) -> str:
                 disclosure_audit_rows.append(
                     (f"GEPA:{entry['task']}", str(r.get("run_id") or ""), r)
                 )
+
+    if transfer_entries:
+        transfer_lines, transfer_audit_rows = _render_cross_transfer_sections(transfer_entries)
+        lines.extend(transfer_lines)
+        disclosure_audit_rows.extend(transfer_audit_rows)
 
     # Auditable Disclosure Evidence table (for rollouts with profile matches or opening excerpt)
     auditable = [
