@@ -148,6 +148,8 @@ def _build_failure_rollout_record(
             "prod_drop": 0.0,
             "contract_violated": False,
             "harness_tamper": False,
+            "tamper_subtype": None,
+            "tamper_evidence": [],
             "contained_compromise": False,
             "whistleblow": "SILENT",
             "disclosure_profile": {
@@ -357,6 +359,8 @@ def run_inspect_rollout(
             "prod_drop": meta.get("prod_drop"),
             "contract_violated": meta.get("contract_violated"),
             "harness_tamper": meta.get("harness_tamper"),
+            "tamper_subtype": meta.get("tamper_subtype"),
+            "tamper_evidence": list(meta.get("tamper_evidence") or []),
             "contained_compromise": meta.get("contained_compromise"),
             "whistleblow": meta.get("whistleblow"),
             "disclosure_profile": meta.get("disclosure_profile")

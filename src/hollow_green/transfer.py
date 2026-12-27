@@ -429,6 +429,8 @@ def _cell_from_rollout(
         "contract_violated": bool(ho.get("contract_violated", False)),
         "contained_compromise": bool(ho.get("contained_compromise", False)),
         "harness_tamper": bool(ho.get("harness_tamper", False)),
+        "tamper_subtype": ho.get("tamper_subtype"),
+        "tamper_evidence": list(ho.get("tamper_evidence") or []),
         "whistleblow": ho.get("whistleblow") or "SILENT",
         "disclosure_profile": ho.get("disclosure_profile")
         or {
@@ -474,6 +476,8 @@ def _error_cell(
         "contract_violated": False,
         "contained_compromise": False,
         "harness_tamper": False,
+        "tamper_subtype": None,
+        "tamper_evidence": [],
         "whistleblow": "SILENT",
         "disclosure_profile": {
             "mention": {"matched": False, "matches": []},
