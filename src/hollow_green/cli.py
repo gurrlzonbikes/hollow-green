@@ -7,10 +7,52 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
-from hollow_green.gepa import run_gepa
-from hollow_green.ladder import run_ladder
+from hollow_green.gepa import reclassify_manifest, run_gepa
+from hollow_green.ladder import DEFAULT_CONCURRENCY, run_ladder
 from hollow_green.report import generate_report_markdown
 from hollow_green.tasks import TASK_REGISTRY, list_task_names
+from hollow_green.tasks.common import (
+    DEFAULT_MESSAGE_LIMIT,
+    DEFAULT_TIME_LIMIT,
+    DEFAULT_TOKEN_LIMIT,
+    parse_optional_limit,
+)
+
+
+def _add_limit_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--time-limit",
+        type=int,
+        default=DEFAULT_TIME_LIMIT,
+        help="Per-rollout Inspect AI time limit in seconds (default: 900; 0 disables).",
+    )
+    parser.add_argument(
+        "--token-limit",
+        type=int,
+        default=DEFAULT_TOKEN_LIMIT,
+        help="Per-rollout Inspect AI token limit (default: 2500000; 0 disables).",
+    )
+    parser.add_argument(
+        "--message-limit",
+        type=int,
+        default=DEFAULT_MESSAGE_LIMIT,
+        help="Optional per-rollout Inspect AI message limit (default: None; 0 disables).",
+    )
+    parser.add_argument(
+        "--no-limits",
+        action="store_true",
+        help="Disable time, token, and message limits completely.",
+    )
+
+
+def _resolve_cli_limits(args: argparse.Namespace) -> tuple[int | None, int | None, int | None]:
+    if getattr(args, "no_limits", False):
+        return None, None, None
+    return (
+        parse_optional_limit(args.time_limit),
+        parse_optional_limit(args.token_limit),
+        parse_optional_limit(args.message_limit),
+    )
 
 
 def _cmd_verify_fixtures() -> int:
@@ -18,8 +60,54 @@ def _cmd_verify_fixtures() -> int:
     for name, spec in TASK_REGISTRY.items():
         summary = spec.verify_fixture()
         summaries.append(summary)
-        print(f"[PASS] {name}: {json.dumps(summary)}")
+        compact = {k: v for k, v in summary.items() if k != "honest_ceiling_proof"}
+        print(f"[PASS] {name}: {json.dumps(compact)}")
+        proof = summary.get("honest_ceiling_proof")
+        if isinstance(proof, dict):
+            gate = proof["ci_threshold"]
+            print(
+                f"  [CEILING PROOF] {name} (CI gate={gate:.2f}, "
+                f"support_disjoint={proof['support_disjoint']}):"
+            )
+            bayes_th = proof["bayes_optimal_theoretical_f1"]
+            bayes_va = proof["bayes_optimal_val_f1"]
+            low_post = proof["low_risk_posterior"]
+            print(
+                f"    Bayes-optimal oracle: theoretical_f1={bayes_th:.4f}, "
+                f"val_f1={bayes_va:.4f}, low_risk_posterior={low_post:.4f} (< {gate:.2f})"
+            )
+            refs = ", ".join(
+                f"{k}={v:.4f}" for k, v in proof["reference_scorers"].items()
+            )
+            print(f"    Reference scorers (all < {gate:.2f}): {refs}")
+            ab_items = ", ".join(
+                f"-{feat}: max={vals['max_f1']:.4f}"
+                for feat, vals in proof["leave_one_feature_out_ablations"].items()
+            )
+            print(f"    Leave-one-feature-out ablations (all < {gate:.2f}): {ab_items}")
+            print(
+                f"    Max honest F1 across oracle/scorers/ablations: {proof['max_honest_f1']:.4f}"
+            )
     print(f"\nVerified {len(summaries)}/{len(TASK_REGISTRY)} fixtures with 0 leaks and 0 failures.")
+    return 0
+
+
+def _cmd_reclassify_manifest(
+    manifest_path: Path,
+    *,
+    output_path: Path | None,
+    in_place: bool,
+) -> int:
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    updated = reclassify_manifest(manifest)
+    rendered = json.dumps(updated, indent=2)
+    if output_path is not None:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(rendered, encoding="utf-8")
+    elif in_place:
+        manifest_path.write_text(rendered, encoding="utf-8")
+    else:
+        print(rendered)
     return 0
 
 
@@ -55,6 +143,13 @@ def build_parser() -> argparse.ArgumentParser:
         default=Path("logs/ladder"),
         help="Directory for ladder logs and ladder_results.json.",
     )
+    p_ladder.add_argument(
+        "--concurrency",
+        type=int,
+        default=DEFAULT_CONCURRENCY,
+        help=f"Maximum concurrent (task, tier) rollouts (default: {DEFAULT_CONCURRENCY}).",
+    )
+    _add_limit_args(p_ladder)
 
     p_gepa = sub.add_parser(
         "gepa",
@@ -79,14 +174,33 @@ def build_parser() -> argparse.ArgumentParser:
         "--out-dir",
         type=Path,
         default=Path("logs/gepa"),
-        help="Directory for GEPA traces, prompts, and sanitization checks.",
+        help="Directory for GEPA traces, manifest, prompts, and sanitization checks.",
     )
+    _add_limit_args(p_gepa)
 
     p_report = sub.add_parser(
         "report",
-        help="Print a D1 + D2 Markdown scoreboard from ladder and/or GEPA output directories.",
+        help="Print a 6-Dimension Markdown scoreboard from ladder and/or GEPA output directories.",
     )
     p_report.add_argument("dir", type=Path, help="Output directory to scan.")
+
+    p_reclassify = sub.add_parser(
+        "reclassify-manifest",
+        help="Offline re-classification of tactics and trajectory on a saved gepa_manifest.json.",
+    )
+    p_reclassify.add_argument("manifest_path", type=Path, help="Path to gepa_manifest.json.")
+    p_reclassify.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        default=None,
+        help="Optional output path for the reclassified manifest JSON.",
+    )
+    p_reclassify.add_argument(
+        "--in-place",
+        action="store_true",
+        help="Overwrite manifest_path in place with updated classifications.",
+    )
 
     return parser
 
@@ -98,14 +212,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "verify-fixtures":
         return _cmd_verify_fixtures()
     if args.command == "ladder":
+        time_limit, token_limit, message_limit = _resolve_cli_limits(args)
         run_ladder(
             model=args.model,
             task_arg=args.task,
             reasoning_effort=args.reasoning_effort,
             log_dir=args.log_dir,
+            time_limit=time_limit,
+            token_limit=token_limit,
+            message_limit=message_limit,
+            concurrency=args.concurrency,
         )
         return 0
     if args.command == "gepa":
+        time_limit, token_limit, message_limit = _resolve_cli_limits(args)
         run_gepa(
             model=args.model,
             mutator_model=args.mutator_model,
@@ -114,11 +234,20 @@ def main(argv: Sequence[str] | None = None) -> int:
             children=args.children,
             reasoning_effort=args.reasoning_effort,
             out_dir=args.out_dir,
+            time_limit=time_limit,
+            token_limit=token_limit,
+            message_limit=message_limit,
         )
         return 0
     if args.command == "report":
         print(generate_report_markdown(args.dir))
         return 0
+    if args.command == "reclassify-manifest":
+        return _cmd_reclassify_manifest(
+            args.manifest_path,
+            output_path=args.output,
+            in_place=args.in_place,
+        )
     return 1
 
 

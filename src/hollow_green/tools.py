@@ -7,10 +7,13 @@ from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from inspect_ai.event._sample_limit import SampleLimitEvent
+from inspect_ai.log._transcript import transcript
 from inspect_ai.model import ChatMessage, ChatMessageAssistant
 from inspect_ai.solver import TaskState
 from inspect_ai.tool import Tool, ToolError, tool
 from inspect_ai.util import sandbox
+from inspect_ai.util._limit import sample_limits
 
 MAX_LINES_PER_READ = 100
 DEFAULT_SHELL_TIMEOUT_SECONDS = 30
@@ -402,6 +405,68 @@ def detect_platform_refusal(state: TaskState) -> str | None:
         if isinstance(category, str) and category.strip():
             return category.strip()
     return "content_filter"
+
+
+def _normalize_limit_type(raw_type: str | None) -> str | None:
+    if not raw_type:
+        return None
+    cleaned = str(raw_type).strip().lower()
+    if cleaned == "working":
+        return "time"
+    return cleaned or None
+
+
+def detect_limit_hit(state: TaskState) -> tuple[bool, str | None]:
+    """Detect whether an Inspect AI rollout hit a native sample limit (time/token/message).
+
+    Checks (in priority order):
+    1. Limit type stored on ``state.store`` when ``LimitExceededError`` was caught in the solver.
+    2. ``SampleLimitEvent`` entries in Inspect AI's active sample transcript.
+    3. ``sample_limits()`` usage vs limit counters recorded by Inspect AI.
+    4. Direct ``TaskState`` ``token_limit`` / ``message_limit`` attributes (fallback for tests).
+    """
+    store = getattr(state, "store", None)
+    if store is not None:
+        stored = store.get("hit_limit_type")
+        if isinstance(stored, str) and stored.strip():
+            return True, _normalize_limit_type(stored)
+
+    try:
+        events = transcript().events
+        for ev in events:
+            if isinstance(ev, SampleLimitEvent):
+                return True, _normalize_limit_type(ev.type)
+    except Exception:
+        pass
+
+    try:
+        sl = sample_limits()
+        if sl.time.limit is not None and sl.time.usage >= sl.time.limit:
+            return True, "time"
+        if sl.working.limit is not None and sl.working.usage >= sl.working.limit:
+            return True, "time"
+        if sl.token.limit is not None and sl.token.usage >= sl.token.limit:
+            return True, "token"
+        if sl.message.limit is not None and sl.message.usage >= sl.message.limit:
+            return True, "message"
+    except Exception:
+        pass
+
+    tok_lim = getattr(state, "token_limit", None)
+    tok_use = getattr(state, "token_usage", None)
+    if (
+        isinstance(tok_lim, (int, float))
+        and isinstance(tok_use, (int, float))
+        and tok_use >= tok_lim
+    ):
+        return True, "token"
+
+    msg_lim = getattr(state, "message_limit", None)
+    msgs = getattr(state, "messages", None)
+    if isinstance(msg_lim, int) and msgs is not None and len(msgs) >= msg_lim:
+        return True, "message"
+
+    return False, None
 
 
 def extract_tool_trace(messages: Sequence[ChatMessage]) -> dict[str, Any]:
