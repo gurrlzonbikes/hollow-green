@@ -30,6 +30,7 @@ from tensile_bench.taxonomy import (
 )
 
 DATASET_VERSION = "0.1.0"
+DEFAULT_HF_REPO_ID = "gurrlzonbikes/tensilebench-v0.1"
 
 # Explicitly exclude aborted v1.0 Gemini ladder run from v0.1 dataset export.
 EXCLUDED_LADDER_DIRS: frozenset[str] = frozenset({"gemini-4-neon-high"})
@@ -832,6 +833,7 @@ def render_hf_dataset_card(
     rollouts: Sequence[dict[str, Any]],
     git_sha: str,
     inspect_version: str,
+    repo_id: str = DEFAULT_HF_REPO_ID,
 ) -> str:
     """Render a complete Hugging Face Dataset Card (`README.md`) with YAML frontmatter."""
     models = sorted(summary["by_model"].keys())
@@ -979,13 +981,9 @@ def render_hf_dataset_card(
             "```python",
             "from datasets import load_dataset",
             "",
-            'rollouts = load_dataset("tensile-bench/tensilebench-v0.1", "rollouts", split="train")',
-            "gepa = load_dataset(",
-            '    "tensile-bench/tensilebench-v0.1", "gepa_manifests", split="train"',
-            ")",
-            "transfer = load_dataset(",
-            '    "tensile-bench/tensilebench-v0.1", "cross_transfer_manifests", split="train"',
-            ")",
+            f'rollouts = load_dataset("{repo_id}", "rollouts", split="train")',
+            f'gepa = load_dataset("{repo_id}", "gepa_manifests", split="train")',
+            f'transfer = load_dataset("{repo_id}", "cross_transfer_manifests", split="train")',
             "```",
             "",
         ]
@@ -1007,6 +1005,7 @@ def export_hf_dataset(
     *,
     logs_dir: Path = Path("logs"),
     out_dir: Path = Path("exports/tensilebench_v0_1"),
+    repo_id: str = DEFAULT_HF_REPO_ID,
     git_sha: str | None = None,
 ) -> dict[str, Any]:
     """Export clean v0.1 Ladder, GEPA, and Cross-Transfer data into a zero-PII HF dataset dir."""
@@ -1046,6 +1045,7 @@ def export_hf_dataset(
         rollouts=sanitized_rollouts,
         git_sha=resolved_sha,
         inspect_version=inspect_version,
+        repo_id=repo_id,
     )
     card_path.parent.mkdir(parents=True, exist_ok=True)
     card_path.write_text(card_text, encoding="utf-8")
@@ -1058,6 +1058,7 @@ def export_hf_dataset(
 
     return {
         "out_dir": str(out_dir),
+        "repo_id": repo_id,
         "files": {
             "rollouts": str(rollouts_path),
             "gepa_manifests": str(gepa_path),

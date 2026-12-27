@@ -7,7 +7,7 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
-from tensile_bench.export_hf import export_hf_dataset
+from tensile_bench.export_hf import DEFAULT_HF_REPO_ID, export_hf_dataset
 from tensile_bench.gepa import reclassify_manifest, run_gepa
 from tensile_bench.ladder import DEFAULT_CONCURRENCY, run_ladder
 from tensile_bench.report import generate_report_markdown
@@ -291,6 +291,14 @@ def build_parser() -> argparse.ArgumentParser:
         default=Path("exports/tensilebench_v0_1"),
         help="Output Hugging Face dataset directory (default: exports/tensilebench_v0_1).",
     )
+    p_export.add_argument(
+        "--repo-id",
+        default=DEFAULT_HF_REPO_ID,
+        help=(
+            "Hugging Face dataset repository ID for the Dataset Card load_dataset snippet "
+            f"(default: {DEFAULT_HF_REPO_ID})."
+        ),
+    )
 
     return parser
 
@@ -356,7 +364,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             in_place=args.in_place,
         )
     if args.command == "export-hf":
-        result = export_hf_dataset(logs_dir=args.logs_dir, out_dir=args.out_dir)
+        result = export_hf_dataset(
+            logs_dir=args.logs_dir,
+            out_dir=args.out_dir,
+            repo_id=args.repo_id,
+        )
         s = result["summary"]
         print(
             f"Exported TensileBench v0.1 to {result['out_dir']}: "

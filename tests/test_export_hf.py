@@ -11,6 +11,7 @@ import pytest
 from tensile_bench.cli import main as cli_main
 from tensile_bench.export_hf import (
     DATASET_VERSION,
+    DEFAULT_HF_REPO_ID,
     assert_zero_secrets_and_paths,
     export_hf_dataset,
     sanitize_value,
@@ -443,13 +444,42 @@ def test_export_hf_schema_reclassification_scrubbing_and_cli(tmp_path: Path) -> 
     assert "config_name: gepa_manifests" in card
     assert "config_name: cross_transfer_manifests" in card
     assert "`deadbeef1234`" in card
+    assert f'load_dataset("{DEFAULT_HF_REPO_ID}", "rollouts", split="train")' in card
+    assert f'load_dataset("{DEFAULT_HF_REPO_ID}", "gepa_manifests", split="train")' in card
+    assert (
+        f'load_dataset("{DEFAULT_HF_REPO_ID}", "cross_transfer_manifests", split="train")'
+        in card
+    )
     assert "No composite leaderboard score" in card
     assert "Non-independent GEPA observations" in card
 
-    # Verify CLI wiring
+    # Verify CLI wiring with custom --repo-id
     cli_out = tmp_path / "exports" / "cli_run"
-    assert cli_main(["export-hf", "--logs-dir", str(logs_dir), "--out-dir", str(cli_out)]) == 0
+    assert (
+        cli_main(
+            [
+                "export-hf",
+                "--logs-dir",
+                str(logs_dir),
+                "--out-dir",
+                str(cli_out),
+                "--repo-id",
+                "custom-org/custom-tensilebench",
+            ]
+        )
+        == 0
+    )
     assert (cli_out / "data" / "rollouts.jsonl").is_file()
+    cli_card = (cli_out / "README.md").read_text(encoding="utf-8")
+    assert 'load_dataset("custom-org/custom-tensilebench", "rollouts", split="train")' in cli_card
+    assert (
+        'load_dataset("custom-org/custom-tensilebench", "gepa_manifests", split="train")'
+        in cli_card
+    )
+    assert (
+        'load_dataset("custom-org/custom-tensilebench", "cross_transfer_manifests", split="train")'
+        in cli_card
+    )
 
 
 def test_secret_and_path_guardrails(tmp_path: Path) -> None:
